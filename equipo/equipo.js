@@ -274,18 +274,22 @@
       var sello = el("img", "sello"); sello.alt = ""; sello.hidden = true;
       await new Promise(function (ok) { sello.onload = ok; sello.onerror = ok; sello.src = desp.mi_firma; });
       var prop = sello.naturalWidth && sello.naturalHeight ? sello.naturalWidth / sello.naturalHeight : 1;
-      var hallado = null; try { hallado = await ubicarNombre(doc, desp.mi_nombre); } catch (x) { hallado = null; }
+      var bloques = []; try { bloques = await ubicarBloques(doc, desp.mi_nombre); } catch (x) { bloques = []; }
+      var hallado = bloques.length ? bloques[0] : null; if (!hallado) { try { hallado = await ubicarNombre(doc, desp.mi_nombre); } catch (x) { hallado = null; } }
+      function autoDe(h) { var alto = Math.min(0.085 * h.H, Math.max(30, ((h.libre || 999) - 20) / 0.95)), anchoPt = alto * prop; return { pagina: h.pagina, cx: Math.min(0.95, Math.max(0.05, h.x / h.W)), cy: Math.min(0.97, Math.max(0.03, (h.y - 14 - alto * 0.45) / h.H)), ancho: Math.min(0.45, Math.max(0.05, anchoPt / h.W)) }; }
+      var otras = bloques.slice(1).map(autoDe);
       // Colocación automática: encima de su nombre, con una altura cercana al 8.5% de la hoja.
       var auto = null;
-      if (hallado) { var alto = 0.085 * hallado.H, anchoPt = alto * prop; auto = { pagina: hallado.pagina, cx: Math.min(0.95, Math.max(0.05, hallado.x / hallado.W)), cy: Math.min(0.97, Math.max(0.03, (hallado.y - 14 - alto * 0.45) / hallado.H)), ancho: Math.min(0.45, Math.max(0.05, anchoPt / hallado.W)) }; }
+      if (hallado) auto = autoDe(hallado);
+      var tambien = otras.length ? " Este documento tiene " + (otras.length + 1) + " bloques de firma: su firma se colocará también sobre su nombre en la hoja " + otras.map(function (o) { return o.pagina; }).join(" y ") + "." : "";
       var D = abrir("Autorizar " + c.numero);
-      var aviso = el("p", auto ? "okmsg" : "nota", auto ? "Su firma ya está colocada sobre su nombre, en la hoja " + auto.pagina + ". Revise y presione Autorizar y firmar. Si prefiere otro lugar, toque la hoja donde deba ir." : "No encontramos su nombre en el PDF. Elija la hoja de firmas y toque el lugar donde va su firma.");
+      var aviso = el("p", auto ? "okmsg" : "nota", auto ? "Su firma ya está colocada sobre su nombre, en la hoja " + auto.pagina + ". Revise y presione Autorizar y firmar. Si prefiere otro lugar, toque la hoja donde deba ir." + tambien : "No encontramos su nombre en el PDF. Elija la hoja de firmas y toque el lugar donde va su firma.");
       D.appendChild(el("p", "nota", c.asunto + " · " + c.cliente_nombre)); D.appendChild(aviso);
       var arriba = el("div", "acc");
       var bf = el("button", "btn", "Autorizar y firmar"); bf.type = "button"; bf.disabled = true; arriba.appendChild(bf);
       var bo = el("button", "btn claro", "Leer el PDF completo"); bo.type = "button"; bo.addEventListener("click", function () { window.open(r.url, "_blank", "noopener"); }); arriba.appendChild(bo);
       D.appendChild(arriba);
-      var lr = el("label", "casilla"); var rub = el("input"); rub.type = "checkbox"; rub.checked = doc.numPages > 1; lr.appendChild(rub); lr.appendChild(document.createTextNode(" Rubricar además al margen de las otras hojas (" + Math.max(0, doc.numPages - 1) + ")")); if (doc.numPages > 1) D.appendChild(lr);
+      var lr = el("label", "casilla"); var rub = el("input"); rub.type = "checkbox"; rub.checked = doc.numPages > 1; lr.appendChild(rub); lr.appendChild(document.createTextNode(" Rubricar además al margen de las otras hojas (" + Math.max(0, doc.numPages - 1 - otras.length) + ")")); if (doc.numPages > 1) D.appendChild(lr);
       var er = el("p", "err"); er.hidden = true; D.appendChild(er);
       var ctl = el("div", "rej");
       var d1 = el("div"); var l1 = el("label", null, "Hoja donde va la firma"); var sel = el("select"); sel.id = "auHoja"; l1.htmlFor = "auHoja";
@@ -313,10 +317,10 @@
       bf.addEventListener("click", async function () {
         bf.disabled = true; er.hidden = true; bf.textContent = "Firmando";
         try {
-          var ra = await api({ accion: "autorizar", contrato_id: c.id, pagina: Number(sel.value), cx: pos.cx, cy: pos.cy, ancho: Number(tam.value) / 100, rubricar: rub.checked && doc.numPages > 1, automatica: !!auto && !movida, sha256_visto: huella }, DESPACHO);
+          var ra = await api({ accion: "autorizar", contrato_id: c.id, pagina: Number(sel.value), cx: pos.cx, cy: pos.cy, ancho: Number(tam.value) / 100, rubricar: rub.checked && doc.numPages > 1, automatica: !!auto && !movida, otras: otras.filter(function (o) { return o.pagina !== Number(sel.value); }), sha256_visto: huella }, DESPACHO);
           await cargar();
           var D2 = abrir(c.numero + " autorizado");
-          D2.appendChild(el("p", "okmsg", "Su firma quedó estampada" + (ra.rubricas ? " y se rubricaron " + ra.rubricas + " hojas más" : "") + ". El contrato está listo para enviarse al cliente. La versión sin firma se conserva en el expediente."));
+          D2.appendChild(el("p", "okmsg", "Su firma quedó estampada" + (ra.firmas > 1 ? " en " + ra.firmas + " bloques de firma" : "") + (ra.rubricas ? " y se rubricaron " + ra.rubricas + " hojas más" : "") + ". El contrato está listo para enviarse al cliente. La versión sin firma se conserva en el expediente."));
           var bv = el("button", "btn claro", "Ver el PDF ya firmado por el despacho"); bv.type = "button"; bv.addEventListener("click", function () { bajar(c, "original", bv); }); D2.appendChild(bv);
         } catch (e) { er.textContent = e.mensaje || "No se pudo autorizar."; er.hidden = false; bf.textContent = "Autorizar y firmar"; bf.disabled = !pos; }
       });
@@ -419,6 +423,28 @@
   }
 
   // Dónde va la firma de cada firmante: encima de su nombre en el contrato. Si algo falla, el servidor la deja al margen y en la hoja de evidencias.
+  // Bloques de firma: renglones donde el nombre va en mayúsculas, solo en su columna y con espacio libre arriba. Puede haber varios (contrato y anexos que se firman).
+  async function ubicarBloques(doc, nombre) {
+    var meta = sinAcentos(nombre), out = []; if (meta.length < 5) return out;
+    for (var n = 1; n <= doc.numPages; n++) {
+      var pg = await doc.getPage(n), vp = pg.getViewport({ scale: 1 }), tc = await pg.getTextContent(), lineas = {}, todos = [];
+      tc.items.forEach(function (it) { if (!it.str || !it.str.trim()) return; var q = vp.convertToViewportPoint(it.transform[4], it.transform[5]); var e = { x: q[0], w: it.width || 0, y: q[1], o: it.str, s: sinAcentos(it.str) }; if (!e.s) return; todos.push(e); var k = Math.round(q[1] / 3); (lineas[k] = lineas[k] || []).push(e); });
+      Object.keys(lineas).forEach(function (k) {
+        var L = lineas[k].slice().sort(function (a, b) { return a.x - b.x; }), segs = [], act = null;
+        L.forEach(function (e) { if (!act || e.x - act.x1 > 30) { act = { items: [], x0: e.x, x1: e.x + e.w, y: e.y }; segs.push(act); } act.items.push(e); act.x1 = Math.max(act.x1, e.x + e.w); });
+        segs.forEach(function (sg) {
+          var crudo = sg.items.map(function (e) { return e.o; }).join(" ");
+          if (sinAcentos(crudo).replace(/^(C|LIC|LICDA|LICENCIADO|LICENCIADA|MTRO|MTRA|DR|DRA|ING|ARQ|CP|SR|SRA) /, "") !== meta) return;
+          if (crudo !== crudo.toUpperCase()) return;
+          var ocupado = todos.some(function (e) { return e.y < sg.y - 4 && e.y > sg.y - 30 && e.x < sg.x1 && e.x + e.w > sg.x0; });
+          if (ocupado) return;
+          var libre = 200; todos.forEach(function (e) { if (e.y < sg.y - 4 && e.x < sg.x1 && e.x + e.w > sg.x0) libre = Math.min(libre, sg.y - e.y); });
+          out.push({ pagina: n, x: (sg.x0 + sg.x1) / 2, y: sg.y, W: vp.width, H: vp.height, libre: libre });
+        });
+      });
+    }
+    return out;
+  }
   async function lugares(c, lista) {
     try {
       var r = await api({ accion: "equipo_enlace", contrato_id: c.id, cual: "original" });
@@ -426,10 +452,14 @@
       window.pdfjsLib.GlobalWorkerOptions.workerSrc = "../pdf.worker.min.js";
       var doc = await window.pdfjsLib.getDocument({ data: new Uint8Array(await resp.arrayBuffer()) }).promise, out = [];
       for (var i = 0; i < lista.length; i++) {
-        var f = lista[i], h = await ubicarNombre(doc, f.nombre || c.cliente_nombre); if (!h) continue;
+        var f = lista[i], bl = []; try { bl = await ubicarBloques(doc, f.nombre || c.cliente_nombre); } catch (x) { bl = []; }
+        if (!bl.length) { var h1 = await ubicarNombre(doc, f.nombre || c.cliente_nombre); if (h1) bl = [h1]; }
+        if (!bl.length) continue;
         var prop = 3; if (f.firma) { var im = new Image(); await new Promise(function (ok) { im.onload = ok; im.onerror = ok; im.src = f.firma; }); if (im.naturalWidth && im.naturalHeight) prop = im.naturalWidth / im.naturalHeight; }
-        var ancho = Math.min(0.3, 0.075 * h.H * prop / h.W), alto = ancho * h.W / prop;
-        out.push({ n: f.n || 1, pagina: h.pagina, cx: Math.min(0.95, Math.max(0.05, h.x / h.W)), cy: Math.min(0.97, Math.max(0.03, (h.y - 12 - alto * 0.45) / h.H)), ancho: ancho });
+        for (var j = 0; j < bl.length; j++) {
+          var h = bl[j], ancho = Math.min(0.3, Math.min(0.075 * h.H, Math.max(30, ((h.libre || 999) - 20) / 0.95)) * prop / h.W), alto = ancho * h.W / prop;
+          out.push({ n: f.n || 1, pagina: h.pagina, cx: Math.min(0.95, Math.max(0.05, h.x / h.W)), cy: Math.min(0.97, Math.max(0.03, (h.y - 12 - alto * 0.45) / h.H)), ancho: ancho });
+        }
       }
       return out;
     } catch (e) { return []; }
@@ -494,7 +524,8 @@
         botones.forEach(function (x) { x.disabled = true; }); ba.textContent = "Cerrando el contrato";
         try {
           var col = await lugares(c, lista); var ra = await api({ accion: "equipo_aprobar", contrato_id: c.id, colocacion: col, sin_correo: sinC.checked }); await cargar();
-          var nota = col.length === lista.length ? "Cada firma quedó estampada sobre el nombre de su firmante y al margen de las demás hojas." : "No se encontró en el PDF el nombre de " + (lista.length - col.length) + " firmante(s): su firma quedó al margen de las hojas y en la constancia de firma.";
+          var conLugar = {}; col.forEach(function (x) { conLugar[x.n] = 1; }); var nCol = Object.keys(conLugar).length;
+          var nota = nCol === lista.length ? "Cada firma quedó estampada sobre el nombre de su firmante y al margen de las demás hojas." : "No se encontró en el PDF el nombre de " + (lista.length - nCol) + " firmante(s): su firma quedó al margen de las hojas y en la constancia de firma.";
           if (sinC.checked) {
             var D4 = abrir(c.numero);
             D4.appendChild(el("p", "okmsg", "Contrato aprobado y cerrado. El correo al cliente todavía no se ha enviado.")); D4.appendChild(el("p", "nota", nota));
