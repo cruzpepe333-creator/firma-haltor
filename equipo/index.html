@@ -65,11 +65,12 @@
       <div class="fila-t"><h2>Nuevo contrato</h2></div>
       <div class="rej">
         <div><label for="nAsunto">Asunto</label><input id="nAsunto" type="text" maxlength="200" placeholder="Prestación de servicios legales, asunto..."></div>
-        <div><label for="nNombre" id="nNombreEt">Nombre completo del cliente</label><input id="nNombre" type="text" maxlength="120"></div>
-        <div id="nCorreoCaja"><label for="nCorreo">Correo personal del cliente</label><input id="nCorreo" type="email"></div>
+        <div><label for="nRol">Quién firma con el despacho</label><select id="nRol"><option value="cliente">Un cliente (contrato de servicios jurídicos)</option><option value="prestador">Un prestador o proveedor del despacho</option><option value="contraparte">Otra contraparte (convenio, alianza, confidencialidad)</option></select></div>
+        <div><label for="nNombre" id="nNombreEt">Nombre completo de quien firma (el cliente)</label><input id="nNombre" type="text" maxlength="120"></div>
+        <div id="nCorreoCaja"><label for="nCorreo">Correo personal de quien firma</label><input id="nCorreo" type="email"></div>
         <div><label for="nPdf">Contrato en PDF, versión final</label><input id="nPdf" type="file" accept="application/pdf"></div>
       </div>
-      <label class="casilla"><input type="checkbox" id="nVarios"> El cliente es una empresa o asociación y firman sus representantes (dos o más personas)</label>
+      <label class="casilla"><input type="checkbox" id="nVarios"> Firma una empresa o asociación por conducto de sus representantes (una o más personas)</label>
       <div id="nFirmantes" hidden>
         <p class="nota">Cada representante recibe su propio enlace y código, entrega su identificación y su rostro, y firma por separado. El contrato se cierra cuando firman todos y el despacho los aprueba.</p>
         <button class="btn claro" id="nOtro" type="button">Agregar otro firmante</button>
@@ -106,6 +107,6 @@
 
 <script src="../pdf.min.js"></script>
 <script src="supabase.js"></script>
-<script src="equipo.js?v=13"></script>
+<script src="equipo.js?v=14"></script>
 </body>
 </html>

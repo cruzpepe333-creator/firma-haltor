@@ -65,7 +65,7 @@
     token = m[1];
     try { pase = sessionStorage.getItem("pase:" + token) || ""; } catch (x) { pase = ""; }
     try {
-      datos = await api({ accion: "abrir" });
+      datos = await api({ accion: "abrir" }); aplicarRol();
     } catch (e) {
       if (fatal(e)) return;
       return fin("No se pudo abrir", e.mensaje);
@@ -121,13 +121,22 @@
 
   // 3: aviso
   function radio(n) { var r = document.querySelector('input[name="' + n + '"]:checked'); return r ? r.value : null; }
-  function revisarAviso() { $("go3").disabled = !($("pv1").checked && $("pv2").checked && radio("sens") && radio("transf")); }
+  // Quien firma puede ser cliente, prestador o contraparte: cada uno ve su aviso. Solo al cliente se le pregunta por datos sensibles y transferencias.
+  function esCliente() { return !datos || !datos.rol || datos.rol === "cliente"; }
+  function aplicarRol() {
+    var cli = esCliente();
+    document.querySelectorAll(".solo-cli").forEach(function (e) { e.hidden = !cli; });
+    document.querySelectorAll(".solo-pre").forEach(function (e) { e.hidden = cli; });
+  }
+  function revisarAviso() { $("go3").disabled = !($("pv1").checked && $("pv2").checked && (!esCliente() || (radio("sens") && radio("transf")))); }
   ["pv1", "pv2"].forEach(function (id) { $(id).addEventListener("change", revisarAviso); });
   document.querySelectorAll('input[name="sens"],input[name="transf"]').forEach(function (r) { r.addEventListener("change", revisarAviso); });
   $("go3").addEventListener("click", async function () {
     $("go3").disabled = true; error("avisoErr", "");
     try {
-      await api({ accion: "aviso", acepta: $("pv1").checked, patrimoniales: $("pv2").checked, datos_sensibles: radio("sens") === "si", transferencias: radio("transf") === "si" });
+      var acepto = { accion: "aviso", acepta: $("pv1").checked, patrimoniales: $("pv2").checked };
+      if (esCliente()) { acepto.datos_sensibles = radio("sens") === "si"; acepto.transferencias = radio("transf") === "si"; }
+      await api(acepto);
       show("s4"); cargarDetector();
     } catch (e) {
       if (!fatal(e) && !sesionVencida(e)) error("avisoErr", e.mensaje);

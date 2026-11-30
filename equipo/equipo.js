@@ -15,9 +15,12 @@
   function fecha(v) { if (!v) return ""; var d = new Date(v); return isNaN(d) ? "" : fmt.format(d) + " h"; }
   function humano(t) { var s = String(t || "").replace(/_/g, " "); return s.charAt(0).toUpperCase() + s.slice(1); }
 
+  // Calidad en la que firma la otra parte. Decide el aviso de privacidad y los textos que ve en su enlace.
+  var ROLES = { cliente: "Cliente", prestador: "Prestador o proveedor", contraparte: "Contraparte" };
+  function rolDe(c) { return ROLES[c && c.rol] ? c.rol : "cliente"; }
   var ESTADOS = {
-    borrador: { t: "En preparación", c: "idle" }, enviado: { t: "Enviado al cliente", c: "warn" },
-    firmado_cliente: { t: "Firmó el cliente, falta su revisión", c: "warn" }, firmado: { t: "Firmado y aceptado", c: "ok" }, cancelado: { t: "Cancelado", c: "err" }
+    borrador: { t: "En preparación", c: "idle" }, enviado: { t: "Enviado a firma", c: "warn" },
+    firmado_cliente: { t: "Firma recibida, falta su revisión", c: "warn" }, firmado: { t: "Firmado y aceptado", c: "ok" }, cancelado: { t: "Cancelado", c: "err" }
   };
 
   async function api(cuerpo, destino) {
@@ -137,7 +140,7 @@
   async function cargarEquipo() {
     try {
       var r = await api({ accion: "equipo_miembros" });
-      $("correoEstado").textContent = r.correo_listo ? "El correo del despacho está conectado: al aprobar un contrato se envía solo al cliente, con copia al equipo." : "El correo del despacho aún no está conectado. Mientras tanto, los avisos se envían desde su propio correo con el botón que aparece en cada paso.";
+      $("correoEstado").textContent = r.correo_listo ? "El correo del despacho está conectado: al aprobar un contrato se envía solo a quien firmó, con copia al equipo." : "El correo del despacho aún no está conectado. Mientras tanto, los avisos se envían desde su propio correo con el botón que aparece en cada paso.";
       var M = $("miembros"); M.textContent = "";
       (r.miembros || []).forEach(function (m) {
         var it = el("div", "item"); var t = el("div", "t");
@@ -200,7 +203,7 @@
   $("recargar").addEventListener("click", cargar);
   async function cargar() {
     error("lErr", "");
-    var r = await sb.from("contratos").select("id,numero,asunto,cliente_nombre,cliente_correo,estado,pdf_sha256,firmado_sha256,autorizado_por,autorizado_en,firmantes,creado_en,enviado_en,firmado_en,actualizado_en").order("creado_en", { ascending: false }).limit(200);
+    var r = await sb.from("contratos").select("id,numero,asunto,rol,cliente_nombre,cliente_correo,estado,pdf_sha256,firmado_sha256,autorizado_por,autorizado_en,firmantes,creado_en,enviado_en,firmado_en,actualizado_en").order("creado_en", { ascending: false }).limit(200);
     if (r.error) { error("lErr", "No se pudo leer la lista. Si acaba de entrar, cierre sesión y vuelva a entrar."); return; }
     contratos = r.data || []; pintar();
   }
@@ -211,16 +214,16 @@
     contratos.forEach(function (c) {
       var e = ESTADOS[c.estado] || { t: c.estado, c: "idle" };
       var it = el("div", "item" + (c.estado === "firmado_cliente" ? " atencion" : ""));
-      var t = el("div", "t"); t.appendChild(el("b", null, c.asunto)); t.appendChild(el("span", null, c.numero + " · " + c.cliente_nombre + " · " + (varios(c) ? "Firman: " + c.firmantes.map(function (f) { return f.nombre; }).join(" y ") : c.cliente_correo)));
+      var t = el("div", "t"); t.appendChild(el("b", null, c.asunto)); t.appendChild(el("span", null, c.numero + " · " + (rolDe(c) !== "cliente" ? ROLES[rolDe(c)] + ": " : "") + c.cliente_nombre + " · " + (varios(c) ? "Firman: " + c.firmantes.map(function (f) { return f.nombre; }).join(" y ") : c.cliente_correo)));
       it.appendChild(t);
       var a = el("div", "acc"); a.appendChild(el("span", "pill " + e.c, e.t));
       var boton = function (txt, cls, fn) { var b = el("button", "btn " + cls, txt); b.type = "button"; b.addEventListener("click", function () { fn(c, b); }); a.appendChild(b); };
       var falta = c.estado === "borrador" && desp.firmante && !c.autorizado_en;
       if (falta) { a.firstChild.textContent = "Falta la autorización de quien firma por el despacho"; a.firstChild.className = "pill warn"; if (desp.soy_firmante) boton("Autorizar y firmar", "", autorizar); }
-      else if (c.estado === "borrador") { if (c.autorizado_en) a.firstChild.textContent = "Autorizado, listo para enviar"; boton("Enviar al cliente", "", enviar); }
+      else if (c.estado === "borrador") { if (c.autorizado_en) a.firstChild.textContent = "Autorizado, listo para enviar"; boton("Enviar a firma", "", enviar); }
       if (c.estado === "enviado") { if (varios(c)) boton("Ver avance de firmas", "sec", revisar); boton(varios(c) ? "Enlaces nuevos para quien falta" : "Generar enlace nuevo", "claro", enviar); }
       if (c.estado === "firmado_cliente") boton("Revisar", "sec", revisar);
-      if (c.estado === "firmado") { boton("Expediente completo, con evidencias", "", function (c, b) { bajar(c, "firmado", b); }); boton("Copia que recibió el cliente", "claro", function (c, b) { bajar(c, "copia", b); }); }
+      if (c.estado === "firmado") { boton("Expediente completo, con evidencias", "", function (c, b) { bajar(c, "firmado", b); }); boton("Copia que recibió el firmante", "claro", function (c, b) { bajar(c, "copia", b); }); }
       boton("Detalle", "claro", detalle);
       it.appendChild(a); L.appendChild(it);
     });
@@ -231,7 +234,7 @@
   function pintarFirma() {
     var z = $("miFirma"); z.textContent = "";
     if (!desp.firmante) return;
-    if (!desp.soy_firmante) { z.appendChild(el("p", "nota", "Firma por el despacho: " + desp.firmante + ". Ningún contrato puede enviarse al cliente sin que esa cuenta lo autorice.")); return; }
+    if (!desp.soy_firmante) { z.appendChild(el("p", "nota", "Firma por el despacho: " + desp.firmante + ". Ningún contrato puede enviarse a firma sin que esa cuenta lo autorice.")); return; }
     z.appendChild(el("p", "nota", "Usted firma por el despacho. Su firma solo se estampa cuando usted autoriza un contrato desde esta cuenta."));
     if (desp.mi_firma) { var i = el("img", "mifirma"); i.alt = "Su firma registrada"; i.src = desp.mi_firma; z.appendChild(i); }
     var l = el("label", null, "Cambiar mi firma (imagen PNG de fondo transparente)"); var f = el("input"); f.type = "file"; f.accept = "image/png"; l.htmlFor = "nuevaFirma"; f.id = "nuevaFirma"; z.appendChild(l); z.appendChild(f);
@@ -290,6 +293,7 @@
       var bo = el("button", "btn claro", "Leer el PDF completo"); bo.type = "button"; bo.addEventListener("click", function () { window.open(r.url, "_blank", "noopener"); }); arriba.appendChild(bo);
       D.appendChild(arriba);
       var lr = el("label", "casilla"); var rub = el("input"); rub.type = "checkbox"; rub.checked = doc.numPages > 1; lr.appendChild(rub); lr.appendChild(document.createTextNode(" Rubricar además al margen de las otras hojas (" + Math.max(0, doc.numPages - 1 - otras.length) + ")")); if (doc.numPages > 1) D.appendChild(lr);
+      var ls = el("label", "casilla"); var sinF = el("input"); sinF.type = "checkbox"; ls.appendChild(sinF); ls.appendChild(document.createTextNode(" Este documento no lleva la firma del despacho (lo firma solo la otra parte): autorizo su envío sin estampar mi firma")); D.appendChild(ls);
       var er = el("p", "err"); er.hidden = true; D.appendChild(er);
       var ctl = el("div", "rej");
       var d1 = el("div"); var l1 = el("label", null, "Hoja donde va la firma"); var sel = el("select"); sel.id = "auHoja"; l1.htmlFor = "auHoja";
@@ -299,7 +303,7 @@
       D.appendChild(ctl);
       var marco = el("div", "pliego"); var lienzo = el("canvas"); marco.appendChild(lienzo); marco.appendChild(sello); D.appendChild(marco);
       var pos = null, movida = false, turno = 0;
-      function colocar() { bf.disabled = !pos; if (!pos) { sello.hidden = true; return; } sello.hidden = false; sello.style.left = (pos.cx * 100) + "%"; sello.style.top = (pos.cy * 100) + "%"; sello.style.width = tam.value + "%"; }
+      function colocar() { bf.disabled = !pos && !sinF.checked; bf.textContent = sinF.checked ? "Autorizar sin firmar" : "Autorizar y firmar"; if (!pos || sinF.checked) { sello.hidden = true; return; } sello.hidden = false; sello.style.left = (pos.cx * 100) + "%"; sello.style.top = (pos.cy * 100) + "%"; sello.style.width = tam.value + "%"; }
       async function hoja() {
         var mio = ++turno; pos = auto && !movida && Number(sel.value) === auto.pagina ? { cx: auto.cx, cy: auto.cy } : null; colocar(); bf.disabled = true;
         var pg = await doc.getPage(Number(sel.value)); if (mio !== turno) return;
@@ -314,15 +318,16 @@
         aviso.className = "nota"; aviso.textContent = "Firma colocada donde usted tocó. Puede tocar otra vez para moverla."; colocar();
       });
       tam.addEventListener("input", function () { movida = movida || !auto || Math.abs(Number(tam.value) / 100 - auto.ancho) > 0.004; colocar(); }); sel.addEventListener("change", hoja);
+      sinF.addEventListener("change", function () { ctl.hidden = sinF.checked; lr.hidden = sinF.checked; colocar(); });
       bf.addEventListener("click", async function () {
         bf.disabled = true; er.hidden = true; bf.textContent = "Firmando";
         try {
-          var ra = await api({ accion: "autorizar", contrato_id: c.id, pagina: Number(sel.value), cx: pos.cx, cy: pos.cy, ancho: Number(tam.value) / 100, rubricar: rub.checked && doc.numPages > 1, automatica: !!auto && !movida, otras: otras.filter(function (o) { return o.pagina !== Number(sel.value); }), sha256_visto: huella }, DESPACHO);
+          var ra = sinF.checked ? await api({ accion: "autorizar", contrato_id: c.id, sin_firma: true, sha256_visto: huella }, DESPACHO) : await api({ accion: "autorizar", contrato_id: c.id, pagina: Number(sel.value), cx: pos.cx, cy: pos.cy, ancho: Number(tam.value) / 100, rubricar: rub.checked && doc.numPages > 1, automatica: !!auto && !movida, otras: otras.filter(function (o) { return o.pagina !== Number(sel.value); }), sha256_visto: huella }, DESPACHO);
           await cargar();
           var D2 = abrir(c.numero + " autorizado");
-          D2.appendChild(el("p", "okmsg", "Su firma quedó estampada" + (ra.firmas > 1 ? " en " + ra.firmas + " bloques de firma" : "") + (ra.rubricas ? " y se rubricaron " + ra.rubricas + " hojas más" : "") + ". El contrato está listo para enviarse al cliente. La versión sin firma se conserva en el expediente."));
-          var bv = el("button", "btn claro", "Ver el PDF ya firmado por el despacho"); bv.type = "button"; bv.addEventListener("click", function () { bajar(c, "original", bv); }); D2.appendChild(bv);
-        } catch (e) { er.textContent = e.mensaje || "No se pudo autorizar."; er.hidden = false; bf.textContent = "Autorizar y firmar"; bf.disabled = !pos; }
+          D2.appendChild(el("p", "okmsg", ra.sin_firma ? "Documento autorizado sin la firma del despacho. Está listo para enviarse a firma." : "Su firma quedó estampada" + (ra.firmas > 1 ? " en " + ra.firmas + " bloques de firma" : "") + (ra.rubricas ? " y se rubricaron " + ra.rubricas + " hojas más" : "") + ". El contrato está listo para enviarse a firma. La versión sin firma se conserva en el expediente."));
+          var bv = el("button", "btn claro", ra.sin_firma ? "Ver el PDF" : "Ver el PDF ya firmado por el despacho"); bv.type = "button"; bv.addEventListener("click", function () { bajar(c, "original", bv); }); D2.appendChild(bv);
+        } catch (e) { er.textContent = e.mensaje || "No se pudo autorizar."; er.hidden = false; colocar(); }
       });
       await hoja();
     } catch (e) { error("lErr", e.mensaje || "No se pudo abrir el contrato."); }
@@ -337,13 +342,13 @@
     if (pdf.size > 15 * 1024 * 1024) { error("nErr", "El PDF pesa más de 15 MB. Redúzcalo e intente de nuevo."); return; }
     $("nCrear").disabled = true; $("nCrear").textContent = "Registrando";
     try {
-      var cuerpo = { accion: "equipo_crear", asunto: $("nAsunto").value, cliente_nombre: $("nNombre").value, cliente_correo: $("nCorreo").value, pdf: await aBase64(pdf) };
+      var cuerpo = { accion: "equipo_crear", rol: $("nRol").value, asunto: $("nAsunto").value, cliente_nombre: $("nNombre").value, cliente_correo: $("nCorreo").value, pdf: await aBase64(pdf) };
       if ($("nVarios").checked) {
         cuerpo.firmantes = Array.prototype.map.call($("nFirmantes").querySelectorAll(".firmante"), function (f) { var i = f.querySelectorAll("input"); return { nombre: i[0].value.trim(), cargo: i[1].value.trim(), correo: i[2].value.trim() }; }).filter(function (f) { return f.nombre || f.correo; });
-        if (cuerpo.firmantes.length < 2) throw { mensaje: "Capture al menos dos firmantes, cada uno con su nombre completo y su correo personal." };
+        if (cuerpo.firmantes.length < 1) throw { mensaje: "Capture al menos un representante, con su nombre completo y su correo personal." };
       }
       var r = await api(cuerpo);
-      ["nAsunto", "nNombre", "nCorreo", "nPdf"].forEach(function (i) { $(i).value = ""; }); $("nVarios").checked = false; modoVarios();
+      ["nAsunto", "nNombre", "nCorreo", "nPdf"].forEach(function (i) { $(i).value = ""; }); $("nRol").value = "cliente"; $("nVarios").checked = false; $("nFirmantes").querySelectorAll(".firmante").forEach(function (f) { f.remove(); }); $("nOtro").hidden = false; modoVarios();
       await cargar();
       var c = contratos.filter(function (x) { return x.id === r.id; })[0]; if (c) detalle(c);
     } catch (e) { error("nErr", e.mensaje); }
@@ -358,10 +363,11 @@
   }
   function modoVarios() {
     var v = $("nVarios").checked; $("nFirmantes").hidden = !v; $("nCorreoCaja").hidden = v;
-    $("nNombreEt").textContent = v ? "Nombre de la empresa o asociación (el cliente)" : "Nombre completo del cliente";
+    var q = { cliente: "el cliente", prestador: "el prestador o proveedor", contraparte: "la contraparte" }[$("nRol").value] || "el cliente";
+    $("nNombreEt").textContent = v ? "Nombre de la empresa o asociación (" + q + ")" : "Nombre completo de quien firma (" + q + ")";
     if (v && !$("nFirmantes").querySelector(".firmante")) { filaFirmante(); filaFirmante(); }
   }
-  $("nVarios").addEventListener("change", modoVarios); $("nOtro").addEventListener("click", filaFirmante);
+  $("nVarios").addEventListener("change", modoVarios); $("nRol").addEventListener("change", modoVarios); $("nOtro").addEventListener("click", filaFirmante);
 
   // ---------- Ventana
   function abrir(titulo) { $("dTitulo").textContent = titulo; $("dCuerpo").textContent = ""; $("velo").hidden = false; return $("dCuerpo"); }
@@ -508,7 +514,7 @@
             botones.forEach(function (x) { x.disabled = true; });
             try {
               await api({ accion: "equipo_rechazar", contrato_id: c.id, firmante: f.n || 1, campos: campos, motivo: mot.value }); await cargar();
-              aviso(f.correo || c.cliente_correo, "Necesitamos que repita un paso de su firma", "Estimado(a) " + (f.nombre || c.cliente_nombre) + ":\n\nAl revisar su firma encontramos lo siguiente: " + mot.value.trim() + "\n\nPor favor abra de nuevo el mismo enlace que le enviamos, escriba el mismo código y repita el paso que se le indica. Tiene 72 horas.\n\nHALTOR", "Se pidió a " + (f.nombre || "el cliente") + " repetir. El contrato volvió a \"Enviado al cliente\".");
+              aviso(f.correo || c.cliente_correo, "Necesitamos que repita un paso de su firma", "Estimado(a) " + (f.nombre || c.cliente_nombre) + ":\n\nAl revisar su firma encontramos lo siguiente: " + mot.value.trim() + "\n\nPor favor abra de nuevo el mismo enlace que le enviamos, escriba el mismo código y repita el paso que se le indica. Tiene 72 horas.\n\nHALTOR", "Se pidió a " + (f.nombre || "quien firma") + " repetir. El contrato volvió a \"Enviado a firma\".");
             } catch (e) { er.textContent = e.mensaje; er.hidden = false; botones.forEach(function (x) { x.disabled = false; }); }
           });
           caja.appendChild(R);
@@ -517,7 +523,7 @@
       });
       var A = el("div", "firmante-rev"); A.appendChild(el("h3", null, "Aprobar"));
       A.appendChild(el("p", "nota", todos ? "Cierra el contrato con su nombre como revisor" + (lista.length > 1 ? ", con las evidencias de todos los firmantes" : "") + ". No se puede deshacer." : "Se podrá aprobar cuando hayan firmado todos los firmantes."));
-      var sinL = el("label", "nota"), sinC = document.createElement("input"); sinC.type = "checkbox"; sinL.appendChild(sinC); sinL.appendChild(document.createTextNode(" No enviar todavía el correo al cliente: quiero revisar primero su copia.")); sinL.style.display = "block"; A.appendChild(sinL);
+      var sinL = el("label", "nota"), sinC = document.createElement("input"); sinC.type = "checkbox"; sinL.appendChild(sinC); sinL.appendChild(document.createTextNode(" No enviar todavía el correo al firmante: quiero revisar primero su copia.")); sinL.style.display = "block"; A.appendChild(sinL);
       var ba = el("button", "btn", "Aprobar y cerrar el contrato"); ba.type = "button"; ba.disabled = !todos; A.appendChild(ba); var ea = el("p", "err"); ea.hidden = true; A.appendChild(ea);
       D.appendChild(A); botones.push(ba);
       ba.addEventListener("click", async function () {
@@ -528,11 +534,11 @@
           var nota = nCol === lista.length ? "Cada firma quedó estampada sobre el nombre de su firmante y al margen de las demás hojas." : "No se encontró en el PDF el nombre de " + (lista.length - nCol) + " firmante(s): su firma quedó al margen de las hojas y en la constancia de firma.";
           if (sinC.checked) {
             var D4 = abrir(c.numero);
-            D4.appendChild(el("p", "okmsg", "Contrato aprobado y cerrado. El correo al cliente todavía no se ha enviado.")); D4.appendChild(el("p", "nota", nota));
-            D4.appendChild(el("p", "nota", "Descargue la copia del cliente y revísela. Cuando esté conforme, envíe el correo con el botón de abajo. También puede enviarlo después desde el detalle del contrato, con \"Reenviar correo al cliente y al equipo\"."));
-            var b1 = el("button", "btn claro", "Descargar la copia del cliente"); b1.type = "button"; b1.addEventListener("click", function () { bajar(c, "copia", b1); }); D4.appendChild(b1);
+            D4.appendChild(el("p", "okmsg", "Contrato aprobado y cerrado. El correo al firmante todavía no se ha enviado.")); D4.appendChild(el("p", "nota", nota));
+            D4.appendChild(el("p", "nota", "Descargue la copia del firmante y revísela. Cuando esté conforme, envíe el correo con el botón de abajo. También puede enviarlo después desde el detalle del contrato, con \"Reenviar correo al firmante y al equipo\"."));
+            var b1 = el("button", "btn claro", "Descargar la copia del firmante"); b1.type = "button"; b1.addEventListener("click", function () { bajar(c, "copia", b1); }); D4.appendChild(b1);
             var b2 = el("button", "btn claro", "Descargar el expediente completo"); b2.type = "button"; b2.addEventListener("click", function () { bajar(c, "firmado", b2); }); D4.appendChild(document.createTextNode(" ")); D4.appendChild(b2);
-            var b3 = el("button", "btn", "Enviar el correo al cliente y al equipo"); b3.type = "button"; D4.appendChild(document.createTextNode(" ")); D4.appendChild(b3);
+            var b3 = el("button", "btn", "Enviar el correo al firmante y al equipo"); b3.type = "button"; D4.appendChild(document.createTextNode(" ")); D4.appendChild(b3);
             b3.addEventListener("click", async function () {
               b3.disabled = true; b3.textContent = "Enviando";
               try { var r3 = await api({ accion: "equipo_reenviar_correo", contrato_id: c.id }); b3.textContent = r3.correo && r3.correo.enviado ? "Correo enviado a " + r3.correo.para : "No salió: " + ((r3.correo && r3.correo.error) || "error"); if (!(r3.correo && r3.correo.enviado)) b3.disabled = false; }
@@ -545,7 +551,7 @@
             D3.appendChild(el("p", "okmsg", "Contrato aprobado y cerrado.")); D3.appendChild(el("p", "nota", nota));
             D3.appendChild(el("p", "nota", "Se envió a " + ra.correo.para + (ra.correo.completa === false ? " el contrato firmado con la constancia de firma de cada firmante, sin fotografías, con su huella y con copia a: " : " el contrato firmado con la huella, con copia a: ") + (ra.correo.cc || []).join(", ") + " y a la cuenta del despacho."));
             var bx = el("button", "btn claro", "Descargar el expediente completo"); bx.type = "button"; bx.addEventListener("click", function () { bajar(c, "firmado", bx); }); D3.appendChild(bx);
-            var by = el("button", "btn claro", "Descargar la copia del cliente"); by.type = "button"; by.addEventListener("click", function () { bajar(c, "copia", by); }); D3.appendChild(document.createTextNode(" ")); D3.appendChild(by);
+            var by = el("button", "btn claro", "Descargar la copia del firmante"); by.type = "button"; by.addEventListener("click", function () { bajar(c, "copia", by); }); D3.appendChild(document.createTextNode(" ")); D3.appendChild(by);
             return;
           }
           var D2 = aviso(lista.map(function (f) { return f.correo || c.cliente_correo; }).join(","), "Su contrato con HALTOR quedó firmado", "Estimado(a) " + lista.map(function (f) { return f.nombre || c.cliente_nombre; }).join(" y ") + ":\n\nRevisamos su identificación y su firma, y el contrato quedó aceptado.\n\nPara descargar su copia, abra el mismo enlace que le enviamos y escriba el mismo código de verificación. Podrá hacerlo durante los próximos 30 días.\n\nHALTOR", "Contrato aprobado y cerrado. El correo automático no salió" + (ra.correo && ra.correo.error ? " (" + ra.correo.error + ")" : "") + ". Avise desde su correo y adjunte el PDF.");
@@ -560,14 +566,14 @@
     var e = ESTADOS[c.estado] || { t: c.estado, c: "idle" };
     var D = abrir(c.numero);
     var dl = el("dl", "datos");
-    [["Asunto", c.asunto], ["Cliente", c.cliente_nombre], ["Correo", c.cliente_correo], ["Estado", e.t], ["Registrado", fecha(c.creado_en)], ["Enviado", fecha(c.enviado_en)], ["Cerrado", fecha(c.firmado_en)], ["Huella del PDF original", c.pdf_sha256], ["Huella del PDF firmado", c.firmado_sha256]]
+    [["Asunto", c.asunto], [ROLES[rolDe(c)], c.cliente_nombre], ["Correo", c.cliente_correo], ["Estado", e.t], ["Registrado", fecha(c.creado_en)], ["Enviado", fecha(c.enviado_en)], ["Cerrado", fecha(c.firmado_en)], ["Huella del PDF original", c.pdf_sha256], ["Huella del PDF firmado", c.firmado_sha256]]
       .forEach(function (f) { if (f[1]) { dl.appendChild(el("dt", null, f[0])); dl.appendChild(el("dd", null, f[1])); } });
     D.appendChild(dl);
     var acc = el("div", "acc");
     var bo = el("button", "btn claro", "Descargar PDF original"); bo.type = "button"; bo.addEventListener("click", function () { bajar(c, "original", bo); }); acc.appendChild(bo);
     if (c.estado === "firmado") {
       var bf = el("button", "btn", "Descargar el expediente completo"); bf.type = "button"; bf.addEventListener("click", function () { bajar(c, "firmado", bf); }); acc.appendChild(bf);
-      var bm = el("button", "btn claro", "Reenviar correo al cliente y al equipo"); bm.type = "button";
+      var bm = el("button", "btn claro", "Reenviar correo al firmante y al equipo"); bm.type = "button";
       bm.addEventListener("click", async function () {
         bm.disabled = true;
         try { var rr = await api({ accion: "equipo_reenviar_correo", contrato_id: c.id }); bm.textContent = rr.correo && rr.correo.enviado ? "Correo enviado" : "No salió: " + ((rr.correo && rr.correo.error) || "error"); }

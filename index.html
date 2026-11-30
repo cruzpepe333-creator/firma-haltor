@@ -69,7 +69,7 @@
   <section class="screen" id="s3" hidden>
     <h1>Aviso de privacidad</h1>
     <p class="lead">Antes de pedirle cualquier fotografía, le informamos qué datos recabamos y para qué.</p>
-    <div class="notice">
+    <div class="notice solo-cli">
       <h2>Aviso de privacidad simplificado</h2>
       <p><b>Responsable:</b> Lic. Hanz Eduardo López Torres (HALTOR Asesoría Jurídica), Avenida Antea 1130, Torre B, Oficina 1004, Jurica, C.P. 76100, Santiago de Querétaro, Querétaro.</p>
       <p><b>Datos que recabaremos en este proceso:</b></p>
@@ -80,12 +80,28 @@
         <li>Datos técnicos de la firma: fecha, hora, dirección de internet y dispositivo</li>
       </ul>
       <p><b>Para qué:</b> verificar su identidad, recabar su firma en el contrato y conservar la evidencia de que usted lo firmó.</p>
-      <p><b>Quién los ve y por dónde viajan:</b> el abogado responsable y los colaboradores que él autoriza revisan sus fotografías antes de aceptar el contrato. El contrato firmado, con una hoja de evidencias que incluye la imagen de su identificación y la fotografía de su rostro, se le enviará a usted por correo electrónico, con copia a los buzones del despacho. Se guarda en servicios de almacenamiento, respaldo y correo contratados por el despacho, que actúan por su cuenta y cuyos servidores pueden estar fuera de México. No se venden ni se comparten para fines ajenos a su contrato.</p>
+      <p><b>Quién los ve y por dónde viajan:</b> el abogado responsable y los colaboradores que él autoriza revisan sus fotografías antes de aceptar el contrato. El contrato firmado se le enviará a usted por correo electrónico con su constancia de firma, sin fotografías, y con copia a los buzones del despacho. Las imágenes de su identificación y de su rostro se quedan en el expediente privado del despacho. Todo se guarda en servicios de almacenamiento, respaldo y correo contratados por el despacho, que actúan por su cuenta y cuyos servidores pueden estar fuera de México. No se venden ni se comparten para fines ajenos a su contrato.</p>
       <p><b>Sus opciones:</b> este medio es opcional, puede firmar de forma autógrafa en la oficina. Puede ejercer sus derechos de acceso, rectificación, cancelación y oposición en contacto@haltor.com.mx.</p>
       <p class="m0">El <b>aviso de privacidad integral</b> se le entrega junto con su contrato y puede pedirlo en cualquier momento al mismo correo.</p>
     </div>
-    <label class="check"><input type="checkbox" id="pv1"><span>Doy mi <b>consentimiento expreso</b> para que se recaben y traten la imagen de mi identificación, la fotografía de mi rostro, mi firma y los datos técnicos, para las finalidades señaladas, y para que el contrato firmado con su hoja de evidencias se me envíe por correo electrónico.</span></label>
-    <label class="check"><input type="checkbox" id="pv2"><span>Doy mi consentimiento expreso para el tratamiento de mis datos patrimoniales, financieros y fiscales necesarios para mi asunto.</span></label>
+    <div class="notice solo-pre" hidden>
+      <h2>Aviso de privacidad simplificado para prestadores, proveedores y contrapartes</h2>
+      <p><b>Responsable:</b> Lic. Hanz Eduardo López Torres (HALTOR Asesoría Jurídica), Avenida Antea 1130, Torre B, Oficina 1004, Jurica, C.P. 76100, Santiago de Querétaro, Querétaro.</p>
+      <p><b>Datos que recabaremos en este proceso:</b></p>
+      <ul>
+        <li>Imagen de su identificación oficial por ambos lados</li>
+        <li>Fotografía de su rostro tomada en este momento</li>
+        <li>Su firma trazada en pantalla y el nombre que escriba</li>
+        <li>Datos técnicos de la firma: fecha, hora, dirección de internet y dispositivo</li>
+      </ul>
+      <p><b>Para qué:</b> verificar su identidad, recabar su firma en el contrato o acuerdo que celebra con HALTOR y conservar la evidencia de que usted lo firmó. Sus datos de contacto, profesionales y de pago se usan para cumplir ese contrato.</p>
+      <p><b>Quién los ve y por dónde viajan:</b> el abogado responsable y los colaboradores que él autoriza revisan sus fotografías antes de aceptar el documento. El documento firmado se le enviará por correo electrónico con su constancia de firma, sin fotografías, y con copia a los buzones del despacho. Las imágenes de su identificación y de su rostro se quedan en el expediente privado del despacho. Todo se guarda en servicios de almacenamiento, respaldo y correo contratados por el despacho, que actúan por su cuenta y cuyos servidores pueden estar fuera de México. No se venden ni se comparten para fines ajenos a su contrato.</p>
+      <p><b>Sus opciones:</b> este medio es opcional, puede firmar de forma autógrafa en la oficina. Puede ejercer sus derechos de acceso, rectificación, cancelación y oposición en contacto@haltor.com.mx.</p>
+      <p class="m0">El <b>aviso de privacidad integral para prestadores, proveedores y contrapartes</b> puede pedirlo en cualquier momento al mismo correo.</p>
+    </div>
+    <label class="check"><input type="checkbox" id="pv1"><span>Doy mi <b>consentimiento expreso</b> para que se recaben y traten la imagen de mi identificación, la fotografía de mi rostro, mi firma y los datos técnicos, para las finalidades señaladas, y para que el contrato firmado con mi constancia de firma se me envíe por correo electrónico.</span></label>
+    <label class="check"><input type="checkbox" id="pv2"><span class="solo-cli">Doy mi consentimiento expreso para el tratamiento de mis datos patrimoniales, financieros y fiscales necesarios para mi asunto.</span><span class="solo-pre" hidden>Doy mi consentimiento expreso para el tratamiento de mis datos financieros y fiscales necesarios para los pagos y comprobantes que deriven de este contrato, cuando los haya.</span></label>
+    <div class="solo-cli">
     <fieldset>
       <legend>Si mi asunto requiere tratar datos sensibles (por ejemplo, de salud):</legend>
       <div class="opts"><label><input type="radio" name="sens" value="si">Acepto</label><label><input type="radio" name="sens" value="no">No acepto</label></div>
@@ -94,6 +110,7 @@
       <legend>Transferir mis datos a profesionistas externos (peritos, traductores, otros abogados) cuando mi asunto lo requiera:</legend>
       <div class="opts"><label><input type="radio" name="transf" value="si">Acepto</label><label><input type="radio" name="transf" value="no">No acepto</label></div>
     </fieldset>
+    </div>
     <p class="err" id="avisoErr" hidden></p>
     <div class="spacer"></div>
     <button class="btn" id="go3" type="button" disabled>Aceptar y continuar</button>
@@ -192,6 +209,6 @@
 </main>
 </div>
 <script src="pdf.min.js"></script>
-<script src="app.js?v=6"></script>
+<script src="app.js?v=7"></script>
 </body>
 </html>
